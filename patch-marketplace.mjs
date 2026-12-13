@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { Script } from 'node:vm';
 import { openSync, readSync, writeSync, closeSync } from 'node:fs';
 
 const fd = openSync(process.argv[2], 'r+');
@@ -10,42 +11,46 @@ try {
   const headerBuffer = Buffer.alloc(headerSize);
   readSync(fd, headerBuffer, 0, headerSize, 8);
   const header = JSON.parse(headerBuffer.subarray(8, 8 + headerLength).toString());
-  const entry = header.files['.vite'].files.build.files['main-CLu1A25j.js'];
+  const files = header.files['.vite'].files.build.files;
+  const filename = 'early-bootstrap-916-d7f9461fabeceed4.js';
+  const entry = files[filename];
   const offset = 8 + headerSize + Number(entry.offset);
   const js = Buffer.alloc(entry.size);
   readSync(fd, js, 0, js.length, offset);
   const hash = data => createHash('sha256').update(data).digest('hex');
-  if (hash(js) !== '8aedee047ec0a078e65b24dc917c64ad544220395e773feb6740f4447008a495') {
+  if (hash(js) !== '4b5e948e7dd271d5968d96144a04c33656d188c99b59a53f1ef81a34304632fd') {
     throw new Error('Unexpected ChatGPT marketplace implementation');
   }
 
-  const start = js.indexOf('async function Hne(e,t){');
-  const copyEnd = js.indexOf('async function ps(e){', start);
-  const executorStart = js.indexOf('async function xc(', copyEnd);
-  const end = js.indexOf('async function Sc(', executorStart);
-  if (start < 0 || copyEnd < 0 || executorStart < 0 || end < 0 ||
-      js.indexOf('async function Hne(e,t){', start + 1) >= 0) {
+  const start = js.indexOf('async function(e,t){if("darwin"===rB().platform)');
+  const copyEnd = js.indexOf('}(i,n),', start) + 1;
+  const executor = 'await tP().cp(r.cwd,e,{recursive:!0})';
+  const executorStart = js.indexOf(executor, copyEnd);
+  const end = executorStart + executor.length;
+  if (start < 0 || copyEnd <= start || executorStart < copyEnd) {
     throw new Error('Cannot locate bundled plugin copy functions');
   }
   const original = js.subarray(start, end).toString();
   const copy = js.subarray(start, copyEnd).toString();
-  const executor = js.subarray(executorStart, end).toString();
-  const patchedCopy = 'async function Hne(e,t){await k.default.cp(e,t,{recursive:!0,verbatimSymlinks:!0});await yne("chmod",["-R","u+w",t])}';
-  const patchedExecutor = executor.replace(
-    'await k.default.cp(n.cwd,e,{recursive:!0})',
-    'await yne("chmod",["-R","u+w",e]).catch(()=>{}),await k.default.cp(n.cwd,e,{recursive:!0}),await yne("chmod",["-R","u+w",e])',
-  );
-  if (patchedExecutor === executor) throw new Error('Cannot locate executor plugin copy');
+  // Linux-only package: replace the platform copy branches to leave room for chmod.
+  const patchedCopy = 'async function(e,t){await tP().cp(e,t,{recursive:!0,verbatimSymlinks:!0});await st("chmod",["-R","u+w",t])}';
+  const patchedExecutor = 'await st("chmod",["-R","u+w",e]).catch(()=>{}),await tP().cp(r.cwd,e,{recursive:!0}),await st("chmod",["-R","u+w",e])';
   // Preserve ASAR offsets and integrity while making both Nix-store copies writable.
   const replacement = Buffer.from(original.replace(copy, patchedCopy).replace(executor, patchedExecutor));
   if (replacement.length > end - start) throw new Error('Marketplace patch exceeds original size');
   replacement.copy(js, start);
   js.fill(0x20, start + replacement.length, end);
+  new Script(js.toString());
   entry.integrity.hash = hash(js);
   entry.integrity.blocks = Array.from(
     { length: Math.ceil(js.length / entry.integrity.blockSize) },
     (_, i) => hash(js.subarray(i * entry.integrity.blockSize, (i + 1) * entry.integrity.blockSize)),
   );
+  // Do not let bundled bytecode bypass the patched JavaScript.
+  const cache = `${filename}.owl-cjs-cache`;
+  if (!files[cache]) throw new Error('Expected bundled JavaScript cache');
+  files[`${filename}.nix-cjs-cache`] = files[cache];
+  delete files[cache];
   const newHeader = Buffer.from(JSON.stringify(header));
   if (newHeader.length !== headerLength) throw new Error('Marketplace patch changed ASAR header size');
   writeSync(fd, js, 0, js.length, offset);

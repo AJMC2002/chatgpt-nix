@@ -37,6 +37,7 @@
   qt5,
   qt6,
   systemd,
+  tpm2-tss,
   xdg-utils,
 }: let
   arch =
@@ -47,16 +48,16 @@
       stdenvNoCC.hostPlatform.system
     };
   hashes = {
-    amd64 = "sha256-PKWef5pmQbni+5rWgGg3hLWrgCb/dBj7ISoOvl3zodc=";
-    arm64 = "sha256-mrLLuvM86+qh4G61yreBKJNvknoNl78A5AaU5fMcYps=";
+    amd64 = "sha256-9bFkk/bZ5cVVPviJazPfDib4EBFiZgt1mCgL5cn4KVA=";
+    arm64 = "sha256-XslMM752bREAX/e3koqalHwIrMcsR7t//wjHO3nDm5s=";
   };
 in
   stdenvNoCC.mkDerivation {
     pname = "chatgpt";
-    version = "26.1013.40934";
+    version = "26.1209.41427";
 
     src = fetchurl {
-      url = "https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_26.1013.40934_${arch}.deb";
+      url = "https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_26.1209.41427_${arch}.deb";
       hash = hashes.${arch};
     };
 
@@ -97,6 +98,7 @@ in
       pango
       qt6.qtbase
       systemd
+      tpm2-tss
     ];
 
     dontWrapQtApps = true;
