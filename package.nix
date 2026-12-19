@@ -4,7 +4,9 @@
   fetchurl,
   lib,
   makeWrapper,
-  nodejs,
+  nspr,
+  nss,
+  python3,
   stdenvNoCC,
   xz,
   alsa-lib,
@@ -31,8 +33,6 @@
   libxfixes,
   libxkbcommon,
   libxrandr,
-  nspr,
-  nss,
   pango,
   qt5,
   qt6,
@@ -48,23 +48,23 @@
       stdenvNoCC.hostPlatform.system
     };
   hashes = {
-    amd64 = "sha256-9bFkk/bZ5cVVPviJazPfDib4EBFiZgt1mCgL5cn4KVA=";
-    arm64 = "sha256-XslMM752bREAX/e3koqalHwIrMcsR7t//wjHO3nDm5s=";
+    amd64 = "sha256-/SRKXQyk2htFG3jvMQhx5Elg0V5cBbS6Eqat/Agclk8=";
+    arm64 = "sha256-i8C6m+WWdrI5O+OrkmHik6GvY5dtuso6TQDZqTATO6E=";
   };
 in
   stdenvNoCC.mkDerivation {
     pname = "chatgpt";
-    version = "26.1209.41427";
+    version = "26.1212.42035";
 
     src = fetchurl {
-      url = "https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_26.1209.41427_${arch}.deb";
+      url = "https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_26.1212.42035_${arch}.deb";
       hash = hashes.${arch};
     };
 
     nativeBuildInputs = [
       autoPatchelfHook
       makeWrapper
-      nodejs
+      python3
       xz
     ];
 
@@ -123,7 +123,7 @@ in
       mv "$out/usr/share" "$out/share"
       rmdir "$out/usr"
       chmod u+w "$out/lib/chatgpt/resources/app.asar"
-      node ${./patch-marketplace.mjs} "$out/lib/chatgpt/resources/app.asar"
+      python3 ${./patch-asar.py} "$out/lib/chatgpt/resources/app.asar"
       substituteInPlace "$out/share/applications/chatgpt.desktop" \
         --replace-fail 'Exec=chatgpt %U' "Exec=$out/bin/chatgpt %U"
       makeWrapper "$out/lib/chatgpt/ChatGPT" "$out/bin/chatgpt" \
