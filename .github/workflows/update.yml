@@ -1,0 +1,131 @@
+name: Update ChatGPT
+
+on:
+  schedule:
+    - cron: '23 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chatgpt-updater
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      changed: ${{ steps.pins.outputs.changed }}
+      version: ${{ steps.pins.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@d698718aa798980d17dd749f03beae0b51183399 # v31
+      - name: Test updater and refresh verified pins
+        id: pins
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_*.py' -v
+          python3 scripts/update.py
+          for system in x86_64-linux aarch64-linux; do
+            nix eval --raw ".#packages.$system.default.drvPath"
+          done
+          git diff --exit-code -- flake.lock
+          echo "version=$(nix eval --raw .#packages.x86_64-linux.default.version)" >> "$GITHUB_OUTPUT"
+          if git diff --quiet -- package.nix; then
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: verified-pins
+          path: package.nix
+          retention-days: 3
+
+  build:
+    needs: update
+    if: needs.update.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            system: x86_64-linux
+          - runner: ubuntu-24.04-arm
+            system: aarch64-linux
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: verified-pins
+      - uses: cachix/install-nix-action@d698718aa798980d17dd749f03beae0b51183399 # v31
+      - name: Build native package (including strict ASAR patches)
+        env:
+          NIXPKGS_ALLOW_UNFREE: '1'
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          nix build --impure --no-link ".#packages.$SYSTEM.default"
+          git diff --exit-code -- flake.lock
+
+  publish:
+    needs: [update, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: verified-pins
+      - name: Publish checked commit, tag and release directly
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.update.outputs.version }}
+        run: |
+          git fetch origin main --tags
+          test "$(git rev-parse origin/main)" = "$GITHUB_SHA" || {
+            echo 'main advanced during validation; rerun against the new commit' >&2
+            exit 1
+          }
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            git diff --exit-code -- package.nix
+            echo "$tag already released; nothing to publish"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ! git diff --quiet -- package.nix; then
+            git add package.nix
+            git commit -m "Update ChatGPT to $VERSION"
+          fi
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            test "$(git rev-parse "$tag^{commit}")" = "$(git rev-parse HEAD)"
+          else
+            git tag -a "$tag" -m "ChatGPT $VERSION"
+          fi
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/$tag"
+          {
+            echo "Official Linux apt release $VERSION."
+            echo
+            echo 'Verified apt index checksums and Debian artifact metadata; evaluated both Linux architectures and built natively on x86_64 and aarch64 before publication.'
+            echo 'The nixpkgs lock and macOS package are unchanged. Packaging only; no proprietary binaries are attached. GUI/runtime behavior is not tested by CI.'
+            echo
+            echo 'Linux SHA-256 pins:'
+            echo '```nix'
+            sed -n '/  hashes = {/,/  };/p' package.nix
+            echo '```'
+          } > "$RUNNER_TEMP/release-notes.md"
+          gh release create "$tag" --verify-tag --title "ChatGPT $VERSION" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"
