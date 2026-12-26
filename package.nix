@@ -48,16 +48,16 @@
       stdenvNoCC.hostPlatform.system
     };
   hashes = {
-    amd64 = "sha256-/SRKXQyk2htFG3jvMQhx5Elg0V5cBbS6Eqat/Agclk8=";
-    arm64 = "sha256-i8C6m+WWdrI5O+OrkmHik6GvY5dtuso6TQDZqTATO6E=";
+    amd64 = "sha256-yyNjmfhOfHH1UHvzxfG+vtXh0j5pyUH/0zaJmgBEQgE=";
+    arm64 = "sha256-te63elVq6DvFc+Ghx1bfHkoSbo0eNKuXd2iKXi7r7CY=";
   };
 in
   stdenvNoCC.mkDerivation {
     pname = "chatgpt";
-    version = "26.1212.42035";
+    version = "26.1218.51550";
 
     src = fetchurl {
-      url = "https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_26.1212.42035_${arch}.deb";
+      url = "https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_26.1218.51550_${arch}.deb";
       hash = hashes.${arch};
     };
 
