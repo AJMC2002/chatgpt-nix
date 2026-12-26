@@ -111,7 +111,9 @@ jobs:
             git commit -m "Update ChatGPT to $VERSION"
           fi
           if git show-ref --verify --quiet "refs/tags/$tag"; then
-            test "$(git rev-parse "$tag^{commit}")" = "$(git rev-parse HEAD)"
+            # Recover after docs or CI edits, but never release different build inputs.
+            git merge-base --is-ancestor "refs/tags/$tag" HEAD
+            git diff --exit-code "refs/tags/$tag" HEAD -- . ':(exclude)README.md' ':(exclude).github/workflows/**'
           else
             git tag -a "$tag" -m "ChatGPT $VERSION"
           fi

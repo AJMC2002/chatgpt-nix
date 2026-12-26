@@ -30,7 +30,7 @@ The **Update ChatGPT** GitHub Actions workflow runs daily at 07:23 UTC and can b
 3. Runs updater tests, evaluates both Linux derivations, and builds on native x86_64 and ARM64 GitHub-hosted runners. No changes to `flake.lock` are allowed.
 4. Only after both builds succeed, atomically pushes the pin commit and `v<VERSION>` tag, then creates a GitHub release without binary attachments. It publishes directly in the same workflow: pushes made with `GITHUB_TOKEN` do **not** trigger a second release workflow. Only the publishing job has `contents: write` permission; no PAT is needed.
 
-Unchanged scheduled checks skip builds/publication. A manual run always builds, and can finish a release if its tag was pushed but the GitHub release API failed. Existing tags are never moved; if `main` advances during validation, rerun on the new revision. Repository rules must permit the publishing job to push to `main` and create tags. Workflow failures require maintainer review, especially when upstream changes the strict ASAR patch patterns.
+Unchanged scheduled checks skip builds/publication. A manual run always builds and can finish a release if its tag was pushed but the GitHub release API failed. Recovery accepts a tag from an earlier commit on `main` only if the diff since that tag is limited to `README.md` and `.github/workflows/`. Existing tags are never moved; if `main` advances during validation, rerun on the new revision. Repository rules must permit the publishing job to push to `main` and create tags. Workflow failures require maintainer review, especially when upstream changes the strict ASAR patch patterns.
 
 To update and check locally (requires Nix with flakes, curl, Python 3 and `dpkg-deb`):
 
